@@ -202,6 +202,19 @@
   更具体的路由（`/api/fj` 等）优先匹配。部署后实测 `/api/zzz` → `404 application/json`，
   `/api/fj`、`/api/dm` 仍是图片，`/api/hitokoto` 仍是 403。
 
+### 23. 壁纸改为「本地先上屏 + 远程后替换」
+
+- **背景**：`/api/fj` 上游经常给 3MB+ 的原图，手机网络下 5~10 秒才到；等它加载完之前页面背景是空的。
+- **改法**：`Background.vue` 不再把远程图当作第一帧：
+  1. 立刻显示本地壁纸（`/images/background*.jpg`，52KB / 34KB，秒开）；
+  2. 后台 `new Image()` 预加载 `/api/...?t=`，成功后再把 `bgUrl` 换成远程图
+     （同一 URL 命中浏览器缓存，替换是瞬时的）；
+  3. 远程失败或超过 15s 就保持本地图，不再循环重试；
+  4. `changeBg` 用自增 token 防止旧的预加载覆盖新的选择。
+- **效果**：无论上游多慢，背景都不会空白；能加载到远程图时仍然是随机图。
+- **验证**：部署后线上 bundle 为 `index-aa0bd453.js`，`/images/background1.jpg` 200 (52KB)，
+  `/api/dm`、`/api/fj` 仍返回图片，`/api/zzz` 仍是 JSON 404。
+
 ## 四、仍然需要注意（没动代码的部分）
 
 1. **`VITE_API_SECRET_KEY` 是公开的**：它被 Vite 内联进 `dist/assets/*.js`，`functions` 里也硬编码同一份。

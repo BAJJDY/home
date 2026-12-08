@@ -19,12 +19,12 @@ import { mainStore } from "@/store";
 
 const store = mainStore();
 const bgUrl = ref("");
-let loadTimer = null;
-let failoverTimer = null;
+let preloadToken = 0;
 let isInitialized = false;
 
-// 远程壁纸超时：上游偶尔返回几 MB 原图甚至挂掉，超时后回退本地图
-const REMOTE_TIMEOUT = 8000;
+// 本地图先上屏（秒开），远程随机图在后台加载完再替换。
+// 上游偶尔返回几 MB 原图，超过这个时间就不再等了
+const REMOTE_TIMEOUT = 15000;
 
 const localWallpapers = {
   fj: [
@@ -43,6 +43,8 @@ const localWallpapers = {
   ],
 };
 
+const isRemoteUrl = (url) => typeof url === "string" && url.startsWith("/api/");
+
 const showContent = () => {
   if (!store.imgLoadStatus) {
     store.setImgLoadStatus(true);
@@ -60,33 +62,43 @@ const getLocalWallpaper = (type) => {
   return list[Math.floor(Math.random() * list.length)];
 };
 
-const changeBg = (type, useLocal = false) => {
-  clearTimeout(loadTimer);
-  clearTimeout(failoverTimer);
-  loadTimer = setTimeout(showContent, 800);
+const changeBg = (type, forceLocal = false) => {
+  const token = ++preloadToken;
 
-  if (useLocal) {
-    bgUrl.value = getLocalWallpaper(type);
-    return;
-  }
+  // 1. 本地壁纸立即显示，页面不会出现空白背景
+  bgUrl.value = getLocalWallpaper(type);
+  showContent();
 
-  const url = generateUrl(type);
-  bgUrl.value = url;
+  if (forceLocal) return;
 
-  // 远程图加载失败/过慢时的兜底
-  failoverTimer = setTimeout(() => {
-    if (bgUrl.value === url) changeBg(type, true);
+  // 2. 后台加载远程随机图，成功后再替换（同 URL 命中浏览器缓存，替换是瞬时的）
+  const remoteUrl = generateUrl(type);
+  const img = new Image();
+  const timer = setTimeout(() => {
+    if (token === preloadToken) img.src = "";
   }, REMOTE_TIMEOUT);
+
+  img.onload = () => {
+    clearTimeout(timer);
+    if (token !== preloadToken) return;
+    bgUrl.value = remoteUrl;
+  };
+  img.onerror = () => {
+    clearTimeout(timer);
+    // 远程失败就保持本地图，不做循环重试
+  };
+  img.src = remoteUrl;
 };
 
 const onImgLoad = () => {
-  clearTimeout(failoverTimer);
   showContent();
 };
 
 const onImgError = () => {
-  clearTimeout(failoverTimer);
-  changeBg(store.coverType, true);
+  // 当前是远程图且加载失败：退回本地图
+  if (isRemoteUrl(bgUrl.value)) {
+    bgUrl.value = getLocalWallpaper(store.coverType);
+  }
 };
 
 watch(
@@ -103,8 +115,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  clearTimeout(loadTimer);
-  clearTimeout(failoverTimer);
+  preloadToken += 1;
 });
 </script>
 

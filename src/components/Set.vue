@@ -67,12 +67,12 @@ const radioChange = () => {
 .setting {
   .collapse {
     border-radius: 8px;
-    --el-collapse-content-bg-color: #ffffff10;
+    --el-collapse-content-bg-color: rgba(255, 255, 255, 0.04);
     border-color: transparent;
     overflow: hidden;
 
     :deep(.el-collapse-item__header) {
-      background-color: #ffffff30;
+      background-color: rgba(255, 255, 255, 0.1);
       color: #fff;
       font-size: 15px;
       padding-left: 18px;
@@ -92,7 +92,7 @@ const radioChange = () => {
           font-size: 14px;
           .el-switch__core {
             border-color: transparent;
-            background-color: #ffffff30;
+            background-color: rgba(255, 255, 255, 0.18);
           }
           .el-radio-group {
             .el-radio {

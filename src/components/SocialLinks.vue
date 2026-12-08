@@ -10,7 +10,7 @@
         @mouseenter="socialTip = item.tip"
         @mouseleave="socialTip = '通过这里联系我吧'"
       >
-        <img class="icon" :src="item.icon" height="24" />
+        <img class="icon" :src="item.icon" height="24" alt="" />
       </a>
     </div>
     <span class="tip">{{ socialTip }}</span>
@@ -60,6 +60,10 @@ const socialTip = ref("通过这里联系我吧");
       display: inherit;
       .icon {
         margin: 0 12px;
+        width: 24px;
+        height: 24px;
+        // 强制白色：抵消 PNG 透明区域的黑色被插值进笔画边缘
+        filter: brightness(0) invert(1);
         transition: transform 0.3s;
         &:hover {
           transform: scale(1.1);

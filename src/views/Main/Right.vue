@@ -9,6 +9,8 @@
     <Func />
     <!-- 网站链接 -->
     <Link />
+    <!-- GitHub 统计 -->
+    <GitHubCard />
   </div>
 </template>
 
@@ -16,6 +18,7 @@
 import { mainStore } from "@/store";
 import Func from "@/views/Func/index.vue";
 import Link from "@/components/Links.vue";
+import GitHubCard from "@/components/GitHubCard.vue";
 const store = mainStore();
 
 // 站点链接

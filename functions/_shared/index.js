@@ -132,7 +132,10 @@ const fetchWithTimeout = (url, init = {}) => {
   return fetch(url, { ...init, signal: ac.signal }).finally(() => clearTimeout(timer));
 };
 
-/** 图片代理：跟随重定向（含相对 Location）、超时、流式直传 */
+/**
+ * 图片代理：跟随重定向（含相对 Location）、超时、流式直传。
+ * 不做缓存：每次请求都回源取新图（随机壁纸要求每次都不一样）。
+ */
 export const handleImage = async (request, sourceUrl) => {
   if (request.method === "OPTIONS") return optionsResponse();
   if (!isRefererAllowed(request)) return json({ code: 403, msg: "Forbidden" }, 403);
@@ -165,6 +168,7 @@ export const handleImage = async (request, sourceUrl) => {
     const headers = {
       "Content-Type": upstream.headers.get("Content-Type") || "image/jpeg",
       "X-Content-Type-Options": "nosniff",
+      // 不缓存，保证每次都是新图
       ...noStore,
       ...CORS_HEADERS,
     };

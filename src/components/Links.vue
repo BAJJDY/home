@@ -20,12 +20,8 @@
     >
       <SwiperSlide v-for="site in siteLinksList" :key="site">
         <el-row class="link-all" :gutter="20">
-          <el-col v-for="(item, index) in site" :span="8" :key="item">
-            <div
-              class="item cards"
-              :style="index < 3 ? 'margin-bottom: 20px' : null"
-              @click="jumpLink(item, $event)"
-            >
+          <el-col v-for="item in site" :span="8" :key="item.name">
+            <div class="item cards" @click="jumpLink(item, $event)">
               <Icon size="26">
                 <component :is="siteIcon[item.icon]" />
               </Icon>
@@ -42,7 +38,17 @@
 
 <script setup>
 import { Icon } from "@vicons/utils";
-import { Link, Blog, Book, Cloud, Fire, LaptopCode } from "@vicons/fa";
+import {
+  Link,
+  Blog,
+  Book,
+  Cloud,
+  Fire,
+  LaptopCode,
+  NetworkWired,
+  FolderOpen,
+  Smile,
+} from "@vicons/fa";
 import { Swiper, SwiperSlide } from "swiper/vue";
 import { Pagination, Mousewheel } from "swiper";
 import siteLinks from "@/assets/siteLinks.json";
@@ -63,6 +69,9 @@ const siteIcon = {
   Book,
   Fire,
   LaptopCode,
+  NetworkWired,
+  FolderOpen,
+  Smile,
 };
 
 const ripples = ref({});
@@ -119,10 +128,16 @@ const jumpLink = (data, event) => {
     width: 100%;
   }
   .link-all {
-    height: 220px;
+    // 不再写死 220px：hover 的上浮 + 缩放会被 swiper 的 overflow 裁掉
+    height: auto;
+    padding: 8px 0 2px;
+    // 第二行（第 4 个起）与第一行拉开间距；站点少于 4 个时这条规则不会生效
+    .el-col:nth-child(n + 4) {
+      margin-top: 18px;
+    }
     .item {
       position: relative;
-      height: 100px;
+      height: 96px;
       width: 100%;
       display: flex;
       align-items: center;
@@ -132,9 +147,11 @@ const jumpLink = (data, event) => {
       animation: fade 0.5s;
       overflow: hidden;
       cursor: pointer;
-      border: 1px solid transparent;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.05);
+      border-radius: 16px;
+      // 底色交给 .cards 的玻璃层，这里只叠一层极淡的描边
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
       transition:
         transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
         background-color 0.28s ease,
@@ -142,14 +159,12 @@ const jumpLink = (data, event) => {
         border-color 0.28s ease;
       // Liquid Glass button 的悬停态：玻璃在指针下膨胀（常驻只用便宜的半透明底）
       &:hover {
-        transform: translateY(-3px) scale(1.03);
-        background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.3);
-        backdrop-filter: blur(12px) saturate(150%);
-        -webkit-backdrop-filter: blur(12px) saturate(150%);
+        transform: translateY(-2px) scale(1.02);
+        background: rgba(255, 255, 255, 0.1);
         box-shadow:
-          0 10px 28px rgba(0, 0, 0, 0.18),
-          inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          0 0 0 1px rgba(255, 255, 255, 0.24),
+          0 10px 26px rgba(0, 0, 0, 0.2),
+          inset 0 1px 0 rgba(255, 255, 255, 0.16);
       }
       &:active {
         transform: scale(0.96);
@@ -182,9 +197,10 @@ const jumpLink = (data, event) => {
   .links {
     margin-top: 1rem;
     .link-all {
-      height: 170px;
+      height: auto;
+      padding: 6px 0 2px;
       .item {
-        height: 75px;
+        height: 78px;
         flex-direction: column;
         padding: 5px;
         .name {

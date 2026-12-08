@@ -19,6 +19,10 @@
             <div class="text">
               <span>{{ currentTime.hour }}:{{ currentTime.minute }}:{{ currentTime.second }}</span>
             </div>
+            <div v-if="lunar" class="lunar">
+              {{ lunar.lunar }}
+              <span v-if="lunar.term" class="term">· {{ lunar.term }}</span>
+            </div>
           </div>
         </div>
       </el-col>
@@ -28,6 +32,7 @@
 
 <script setup>
 import { getCurrentTime } from "@/utils/getTime";
+import { getLunarInfo } from "@/utils/lunar";
 import { mainStore } from "@/store";
 import Hitokoto from "@/components/Hitokoto.vue";
 
@@ -36,6 +41,8 @@ const store = mainStore();
 // 当前时间
 const currentTime = ref({});
 const timeInterval = ref(null);
+// 农历 + 节气（按天缓存，每秒刷新也不会重复计算）
+const lunar = computed(() => getLunarInfo());
 
 // 更新时间
 const updateTimeData = () => {
@@ -106,6 +113,15 @@ onBeforeUnmount(() => {
       align-items: center;
       justify-content: center;
       animation: fade 0.5s;
+      .lunar {
+        margin-top: 4px;
+        font-size: 0.78rem;
+        letter-spacing: 0.02em;
+        opacity: 0.68;
+        .term {
+          opacity: 0.9;
+        }
+      }
       .time {
         font-size: 1.1rem;
         text-align: center;

@@ -17,7 +17,32 @@ export const getCurrentTime = () => {
   };
 };
 
-// 时光胶囊 - 精确计算
+/**
+ * 解析建站时间字符串。
+ * 不能直接用 new Date("2026-06-03 23:12:51")：这种非 ISO 格式在 Safari 上会得到 Invalid Date，
+ * 进而让「本站已经苟活了 NaN 天」或整块文案消失。
+ */
+export const parseSiteStart = (raw) => {
+  if (!raw) return null;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+
+  const text = String(raw).trim();
+  const m = text.match(
+    /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/
+  );
+  if (m) {
+    const [, y, mo, d, hh = 0, mi = 0, ss = 0] = m;
+    return new Date(+y, +mo - 1, +d, +hh, +mi, +ss);
+  }
+
+  const fallback = new Date(text);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+};
+
+const pad2 = (n) => (n < 10 ? "0" + n : n);
+
+// 时光胶囊 - 每一项都用同一条时间轴算：
+// 已过 + 剩余 = 该周期的总量，进度条百分比按秒精确
 export const getTimeCapsule = () => {
   const now = new Date();
   const year = now.getFullYear();
@@ -27,61 +52,56 @@ export const getTimeCapsule = () => {
   const minute = now.getMinutes();
   const second = now.getSeconds();
 
-  // 日进度 - 精确到秒
-  const todaySeconds = hour * 3600 + minute * 60 + second;
+  // 日：已过 hh:mm，剩余 24:00 - 已过
+  const dayPassedSeconds = hour * 3600 + minute * 60 + second;
   const dayTotalSeconds = 24 * 3600;
-  const todayPassPercent = (todaySeconds / dayTotalSeconds) * 100;
-  const dayRemain = 24 - hour - 1;
-  const dayRemainText = `剩余 ${dayRemain} 小时`;
+  const dayRemainMinutes = Math.max(0, Math.round((dayTotalSeconds - dayPassedSeconds) / 60));
+  const dayRemainHour = Math.floor(dayRemainMinutes / 60);
+  const dayRemainMin = dayRemainMinutes % 60;
 
-  // 周进度 - 精确到秒（周一为第1天）
-  const dayOfWeek = now.getDay(); // 0-6, 0=周日
-  const weekDay = dayOfWeek === 0 ? 7 : dayOfWeek; // 1-7
-  const weekSeconds = (weekDay - 1) * dayTotalSeconds + todaySeconds;
+  // 周：周一算第 1 天
+  const dayOfWeek = now.getDay(); // 0=周日
+  const weekDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+  const weekPassedSeconds = (weekDay - 1) * dayTotalSeconds + dayPassedSeconds;
   const weekTotalSeconds = 7 * dayTotalSeconds;
-  const weekPassPercent = (weekSeconds / weekTotalSeconds) * 100;
-  const weekRemain = 7 - weekDay;
-  const weekRemainText = `剩余 ${weekRemain} 天`;
 
-  // 月进度 - 精确到秒
+  // 月
   const monthAll = new Date(year, month + 1, 0).getDate();
-  const monthSeconds = (date - 1) * dayTotalSeconds + todaySeconds;
+  const monthPassedSeconds = (date - 1) * dayTotalSeconds + dayPassedSeconds;
   const monthTotalSeconds = monthAll * dayTotalSeconds;
-  const monthPassPercent = (monthSeconds / monthTotalSeconds) * 100;
-  const monthRemain = monthAll - date;
-  const monthRemainText = `剩余 ${monthRemain} 天`;
 
-  // 年进度 - 精确到秒（考虑闰年）
+  // 年
   const yearStart = new Date(year, 0, 1);
   const yearEnd = new Date(year + 1, 0, 1);
   const yearTotalSeconds = (yearEnd - yearStart) / 1000;
-  const yearSeconds = (now - yearStart) / 1000;
-  const yearPassPercent = (yearSeconds / yearTotalSeconds) * 100;
-  const yearTotalDays = Math.floor(yearTotalSeconds / 86400);
-  const yearPassedDays = Math.floor(yearSeconds / 86400);
-  const yearRemain = yearTotalDays - yearPassedDays;
-  const yearRemainText = `剩余 ${yearRemain} 天`;
+  const yearPassedSeconds = (now - yearStart) / 1000;
+  const yearTotalDays = Math.round(yearTotalSeconds / dayTotalSeconds);
+  const yearPassedDays = Math.floor(yearPassedSeconds / dayTotalSeconds);
+  const yearRemainDays = Math.max(0, yearTotalDays - yearPassedDays - 1);
+
+  const percent = (passed, total) =>
+    Math.min(100, Math.max(0, Math.floor((passed / total) * 100)));
 
   return {
     day: {
-      elapsed: hour,
-      pass: Math.floor(todayPassPercent),
-      remain: dayRemainText,
+      pass: percent(dayPassedSeconds, dayTotalSeconds),
+      label: `今日已过 ${hour} 小时 ${minute} 分`,
+      remain: `还剩 ${dayRemainHour} 小时 ${pad2(dayRemainMin)} 分`,
     },
     week: {
-      elapsed: weekDay,
-      pass: Math.floor(weekPassPercent),
-      remain: weekRemainText,
+      pass: percent(weekPassedSeconds, weekTotalSeconds),
+      label: `本周第 ${weekDay} 天`,
+      remain: `还剩 ${7 - weekDay} 天`,
     },
     month: {
-      elapsed: date,
-      pass: Math.floor(monthPassPercent),
-      remain: monthRemainText,
+      pass: percent(monthPassedSeconds, monthTotalSeconds),
+      label: `本月第 ${date} 天`,
+      remain: `还剩 ${monthAll - date} 天`,
     },
     year: {
-      elapsed: month + 1, // 月份从1开始显示
-      pass: Math.floor(yearPassPercent),
-      remain: yearRemainText,
+      pass: percent(yearPassedSeconds, yearTotalSeconds),
+      label: `今年已过 ${yearPassedDays} 天`,
+      remain: `还剩 ${yearRemainDays} 天`,
     },
   };
 };
@@ -137,10 +157,13 @@ export const checkDays = () => {
 };
 
 export const siteDateStatistics = (startDate) => {
+  const start = parseSiteStart(startDate);
+  if (!start) return "";
+
   const currentDate = new Date();
-  const startYear = startDate.getFullYear();
-  const startMonth = startDate.getMonth();
-  const startDay = startDate.getDate();
+  const startYear = start.getFullYear();
+  const startMonth = start.getMonth();
+  const startDay = start.getDate();
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth();
   const currentDay = currentDate.getDate();
@@ -151,6 +174,7 @@ export const siteDateStatistics = (startDate) => {
 
   if (days < 0) {
     months--;
+    // 上个月的天数（跨月时借位）
     const prevMonthDays = new Date(currentYear, currentMonth, 0).getDate();
     days += prevMonthDays;
   }
@@ -161,9 +185,9 @@ export const siteDateStatistics = (startDate) => {
 
   if (years >= 1) {
     return `本站已经苟活了 ${years} 年 ${months} 月 ${days} 天`;
-  } else if (months >= 1) {
-    return `本站已经苟活了 ${months} 月 ${days} 天`;
-  } else {
-    return `本站已经苟活了 ${days} 天`;
   }
+  if (months >= 1) {
+    return `本站已经苟活了 ${months} 月 ${days} 天`;
+  }
+  return `本站已经苟活了 ${days} 天`;
 };

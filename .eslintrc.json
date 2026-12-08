@@ -35,7 +35,8 @@
     "onBeforeUnmount": true,
     "nextTick": true,
     "ElMessage": true,
-    "$openList": true
+    "$openList": true,
+    "__BUILD_TS__": "readonly"
   },
   "overrides": [
     {

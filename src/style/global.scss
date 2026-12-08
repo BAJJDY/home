@@ -46,18 +46,18 @@
  *               shadow-sm，按下时膨胀 scale(1.03)
  * ------------------------------------------------------------------ */
 
-$glass-tint-dark: rgba(40, 40, 40, 0.62);
-$glass-rim: rgba(255, 255, 255, 0.3);
+$glass-tint-dark: rgba(26, 28, 32, 0.38);
+$glass-rim: rgba(255, 255, 255, 0.16);
 $glass-rim-strong: rgba(255, 255, 255, 0.45);
 $glass-shadow:
   0 16.5px 36px rgba(0, 0, 0, 0.08),
   0 26.4px 55.9px rgba(0, 0, 0, 0.08);
 $glass-inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 
-@mixin glass-card($tint: $glass-tint-dark, $blur: 3px, $rim: $glass-rim) {
+@mixin glass-card($tint: $glass-tint-dark, $blur: 8px, $rim: $glass-rim) {
   background: $tint;
-  backdrop-filter: blur($blur) saturate(150%);
-  -webkit-backdrop-filter: blur($blur) saturate(150%);
+  backdrop-filter: blur($blur) saturate(160%);
+  -webkit-backdrop-filter: blur($blur) saturate(160%);
   border: 1px solid $rim;
   box-shadow: $glass-shadow, $glass-inner-light;
 }
@@ -87,12 +87,5 @@ $glass-inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   &:active {
     transform: scale($press);
     transition-duration: 0.12s;
-  }
-}
-
-// backdrop-filter 不支持的浏览器退回实色，保证可读
-@supports not (backdrop-filter: blur(1px)) {
-  .glass-fallback {
-    background: rgba(28, 30, 33, 0.92) !important;
   }
 }

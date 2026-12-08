@@ -83,4 +83,18 @@ const closeShow = ref(false);
     height: 100%;
   }
 }
+
+// 移动端：抽屉原来只有 50% 宽，内容被挤在屏幕中间一条
+@media (max-width: 720px) {
+  .box {
+    margin-left: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 86%;
+
+    .content {
+      padding: 20px 16px 8px;
+    }
+  }
+}
 </style>

@@ -15,6 +15,25 @@
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://%VITE_SITE_URL%" />
     <title>%VITE_SITE_NAME%</title>
+    <!-- 旧的 PWA Service Worker 会缓存整个页面，导致改动看不到；这里主动注销并清缓存 -->
+    <script>
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (reg) {
+            reg.unregister();
+          });
+        });
+        if (window.caches) {
+          caches.keys().then(function (keys) {
+            keys.forEach(function (k) {
+              caches.delete(k);
+            });
+          });
+        }
+      }
+    </script>
+    <!-- 访客统计（不蒜子，失败不影响页面） -->
+    <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
     <!-- 字体预加载 -->
     <link rel="preload" href="/font/Pacifico-Regular-all.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="/font/UnidreamLED.ttf" as="font" type="font/ttf" crossorigin />

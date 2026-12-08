@@ -1,27 +1,17 @@
 [
   {
-    "icon": "Blog",
-    "name": "博客",
-    "link": "https://blog.bajjdy.top/"
+    "icon": "NetworkWired",
+    "name": "IP 查询",
+    "link": "https://ip.bajjdy.top/"
   },
   {
-    "icon": "Cloud",
-    "name": "网盘",
-    "link": "https://pan.bajjdy.top/"
+    "icon": "FolderOpen",
+    "name": "OpenList",
+    "link": "https://openlist.bajjdy.top/"
   },
   {
-    "icon": "Book",
-    "name": "网址集",
-    "link": "https://web.bajjdy.top/"
-  },
-  {
-    "icon": "Fire",
-    "name": "今日热榜",
-    "link": "https://hot.bajjdy.top/"
-  },
-  {
-    "icon": "LaptopCode",
-    "name": "站点监测",
-    "link": "https://status.bajjdy.top/"
+    "icon": "Smile",
+    "name": "Live2D",
+    "link": "https://live2d.bajjdy.top/"
   }
 ]

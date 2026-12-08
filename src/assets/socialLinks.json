@@ -1,25 +1,25 @@
 [
   {
     "name": "Github",
-    "icon": "/images/icon/github.png",
+    "icon": "/images/icon/github.png?v=3",
     "tip": "去 Github 看看",
     "url": "https://github.com/BAJJDY"
   },
   {
     "name": "BiliBili",
-    "icon": "/images/icon/bilibili.png",
+    "icon": "/images/icon/bilibili.png?v=3",
     "tip": "(゜-゜)つロ 干杯 ~",
     "url": "https://space.bilibili.com/3494367822088680?spm_id_from=333.337.0.0"
   },
   {
     "name": "Email",
-    "icon": "/images/icon/email.png",
+    "icon": "/images/icon/email.png?v=3",
     "tip": "来封 Email ~",
     "url": "mailto:bajjdy@qq.com"
   },
   {
     "name": "Telegram",
-    "icon": "/images/icon/telegram.png",
+    "icon": "/images/icon/telegram.png?v=3",
     "tip": "你懂的 ~",
     "url": "https://t.me/BAJJDY"
   }

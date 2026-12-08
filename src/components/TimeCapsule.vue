@@ -6,33 +6,33 @@
     </div>
     <div class="capsule-item">
       <div class="item-header">
-        <span class="text">今日已经度过了&nbsp;{{ timeData.day.elapsed }}&nbsp;小时</span>
+        <span class="text">{{ timeData.day.label }}</span>
         <span class="remain">{{ timeData.day.remain }}</span>
       </div>
       <el-progress :text-inside="true" :stroke-width="18" :percentage="timeData.day.pass" color="#00d4aa" />
     </div>
     <div class="capsule-item">
       <div class="item-header">
-        <span class="text">本周已经度过了&nbsp;{{ timeData.week.elapsed }}&nbsp;天</span>
+        <span class="text">{{ timeData.week.label }}</span>
         <span class="remain">{{ timeData.week.remain }}</span>
       </div>
       <el-progress :text-inside="true" :stroke-width="18" :percentage="timeData.week.pass" color="#00a8e8" />
     </div>
     <div class="capsule-item">
       <div class="item-header">
-        <span class="text">本月已经度过了&nbsp;{{ timeData.month.elapsed }}&nbsp;天</span>
+        <span class="text">{{ timeData.month.label }}</span>
         <span class="remain">{{ timeData.month.remain }}</span>
       </div>
       <el-progress :text-inside="true" :stroke-width="18" :percentage="timeData.month.pass" color="#ff6b6b" />
     </div>
     <div class="capsule-item">
       <div class="item-header">
-        <span class="text">今年已经度过了&nbsp;{{ timeData.year.elapsed }}&nbsp;个月</span>
+        <span class="text">{{ timeData.year.label }}</span>
         <span class="remain">{{ timeData.year.remain }}</span>
       </div>
       <el-progress :text-inside="true" :stroke-width="18" :percentage="timeData.year.pass" color="#ffd166" />
     </div>
-    <div v-if="startDate?.length >= 4 && store.siteStartShow" class="capsule-item site-info">
+    <div v-if="siteStart && store.siteStartShow" class="capsule-item site-info">
       <span class="text" v-html="startDateText" />
     </div>
   </div>
@@ -40,21 +40,32 @@
 
 <script setup>
 import { HourglassFull } from "@icon-park/vue-next";
-import { getTimeCapsule, siteDateStatistics } from "@/utils/getTime.js";
+import {
+  getTimeCapsule,
+  siteDateStatistics,
+  parseSiteStart,
+} from "@/utils/getTime.js";
 import { mainStore } from "@/store";
 const store = mainStore();
 
 // 进度条数据
 const timeData = ref(getTimeCapsule());
-const startDate = ref(import.meta.env.VITE_SITE_START);
-const startDateText = ref(null);
+
+// 建站时间：用 parseSiteStart 解析，避免 Safari 把 "2026-06-03 23:12:51" 判成 Invalid Date
+const siteStart = parseSiteStart(import.meta.env.VITE_SITE_START);
+// 首屏就显示"本站已经苟活了 X 天"，不再等第一次 setInterval
+const startDateText = ref(siteStart ? siteDateStatistics(siteStart) : "");
+
+const update = () => {
+  timeData.value = getTimeCapsule();
+  if (siteStart) startDateText.value = siteDateStatistics(siteStart);
+};
+
 const timeInterval = ref(null);
 
 onMounted(() => {
-  timeInterval.value = setInterval(() => {
-    timeData.value = getTimeCapsule();
-    if (startDate.value) startDateText.value = siteDateStatistics(new Date(startDate.value));
-  }, 1000);
+  update();
+  timeInterval.value = setInterval(update, 1000);
 });
 
 onBeforeUnmount(() => {
@@ -89,12 +100,17 @@ onBeforeUnmount(() => {
       align-items: center;
       margin-bottom: 0.5rem;
       .text {
+        flex: 1;
+        min-width: 0;
         font-size: 0.95rem;
         opacity: 0.9;
       }
       .remain {
+        // 窄屏下「还剩 5 小时 30 分」不能折行，保持右对齐一行
+        margin-left: 8px;
+        white-space: nowrap;
         font-size: 0.85rem;
-        opacity: 0.7;
+        opacity: 0.78;
         font-style: italic;
       }
     }
@@ -102,7 +118,7 @@ onBeforeUnmount(() => {
   .site-info {
     margin-top: 1.5rem;
     padding-top: 1rem;
-    border-top: 1px solid #ffffff20;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
     text-align: center;
     .text {
       font-size: 0.9rem;

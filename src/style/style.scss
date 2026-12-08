@@ -15,9 +15,17 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: #333;
   overflow: hidden;
   font-family: "SiteLinksFont", "Pacifico-Regular", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+// 底色只放在 html 上：body 一旦有不透明背景，就会盖住 z-index:-1 的壁纸层
+html {
+  background-color: #17191d;
+}
+
+body {
+  background-color: transparent;
 }
 
 *,
@@ -84,10 +92,11 @@ p {
     box-shadow 0.28s ease,
     background-color 0.28s ease;
   &:hover {
-    background: rgba(48, 48, 48, 0.66);
+    background: rgba(44, 46, 52, 0.46);
+    border-color: rgba(255, 255, 255, 0.24);
   }
   &:active {
-    background: rgba(34, 34, 34, 0.6);
+    background: rgba(20, 22, 26, 0.44);
   }
 }
 
@@ -100,13 +109,16 @@ p {
 
 // 弹窗样式 - 拟果态
 .el-message {
-  --el-message-bg-color: rgba(0, 0, 0, 0.2) !important;
-  --el-message-text-color: #efefef !important;
-  -webkit-backdrop-filter: blur(2px) saturate(120%);
-  backdrop-filter: blur(2px) saturate(120%);
-  border-radius: 25px !important;
-  border: 1px solid rgba(255, 255, 255, 0.04) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  --el-message-bg-color: rgba(26, 28, 32, 0.44) !important;
+  --el-message-text-color: #f2f3f5 !important;
+  -webkit-backdrop-filter: blur(8px) saturate(160%);
+  backdrop-filter: blur(8px) saturate(160%);
+  border-radius: 22px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 16.5px 36px rgba(0, 0, 0, 0.08),
+    0 26.4px 55.9px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 
   .el-message__badge {
     display: none;
@@ -136,30 +148,32 @@ p {
 
 // Tooltip 样式 - 拟果态
 .el-popper.is-dark {
-  background: rgba(0, 0, 0, 0.2) !important;
-  backdrop-filter: blur(2px) saturate(120%);
-  -webkit-backdrop-filter: blur(2px) saturate(120%);
-  border: 1px solid rgba(255, 255, 255, 0.04) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  background: rgba(26, 28, 32, 0.44) !important;
+  backdrop-filter: blur(8px) saturate(160%);
+  -webkit-backdrop-filter: blur(8px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
 }
 
 // 卡片样式 - 拟果态
 .el-card {
   border-radius: 16px !important;
-  border: 1px solid rgba(255, 255, 255, 0.04) !important;
-  background: rgba(0, 0, 0, 0.12) !important;
-  backdrop-filter: blur(2px) saturate(120%);
-  -webkit-backdrop-filter: blur(2px) saturate(120%);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: rgba(26, 28, 32, 0.38) !important;
+  backdrop-filter: blur(8px) saturate(160%);
+  -webkit-backdrop-filter: blur(8px) saturate(160%);
+  box-shadow:
+    0 16.5px 36px rgba(0, 0, 0, 0.08),
+    0 26.4px 55.9px rgba(0, 0, 0, 0.08);
   .el-card__header {
     font-weight: bold;
     padding: 16px 20px !important;
-    background: rgba(0, 0, 0, 0.1) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
   }
   .el-card__body {
     padding: 0 !important;
-    background: rgba(0, 0, 0, 0.08) !important;
+    background: transparent !important;
   }
 }
 

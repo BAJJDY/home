@@ -77,7 +77,8 @@ watch(
 onMounted(() => {
   // 检测本地代码是否更新，如有更新则强制刷新
   const checkVersion = () => {
-    const currentVersion = "1.0.3"; // 每次更新时修改此版本号
+    // 构建时间戳：每次部署都会变，用来清掉旧的 Service Worker / 浏览器缓存
+    const currentVersion = typeof __BUILD_TS__ !== "undefined" ? __BUILD_TS__ : config.version;
     const savedVersion = localStorage.getItem("app_version");
     if (savedVersion && savedVersion !== currentVersion) {
       // 版本不一致，清除缓存并刷新
@@ -167,7 +168,9 @@ onBeforeUnmount(() => {
   animation: fade-blur-main-in 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
   .container {
     width: 100%;
+    // 移动端 100vh 会被地址栏吃掉一截，dvh 更准（不支持时回退 100vh）
     height: 100vh;
+    height: 100dvh;
     margin: 0 auto;
     .all {
       width: 100%;
@@ -192,6 +195,15 @@ onBeforeUnmount(() => {
     @media (max-width: 1200px) {
       padding: 0 2vw;
     }
+
+  // 关闭动画偏好时，别停在放大 1.2 倍的初始态（移动端会溢出）
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    .container {
+      transform: none;
+      animation: none;
+    }
+  }
   }
   .menu {
     position: fixed;

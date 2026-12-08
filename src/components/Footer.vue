@@ -5,6 +5,9 @@
       <span class="text">&copy;</span>
       <span class="text">{{ siteStartYear }}</span>
       <a :href="siteUrl" class="text">{{ siteAnthor }}</a>
+      <span v-if="visitsReady" class="text visits">
+        访客 <b id="busuanzi_value_site_uv">-</b> · 浏览 <b id="busuanzi_value_site_pv">-</b>
+      </span>
       <a
         v-if="siteIcp"
         class="text icp"
@@ -23,7 +26,26 @@ import { mainStore } from "@/store";
 
 const store = mainStore();
 
-const siteStartYear = ref(import.meta.env.VITE_SITE_START_YEAR || "");
+// 版权年份：配置里是区间就原样用；只写单一年份时自动补到当前年
+const rawStartYear = import.meta.env.VITE_SITE_START_YEAR || "";
+// 不蒜子脚本注入后自己填数字；这里只控制占位是否显示
+const visitsReady = ref(true);
+onMounted(() => {
+  // 5 秒内没填上就认为脚本被拦/超时，隐藏这一块，避免显示 "-"
+  setTimeout(() => {
+    const el = document.getElementById("busuanzi_value_site_uv");
+    if (el && el.textContent.trim() === "-") visitsReady.value = false;
+  }, 5000);
+});
+
+const siteStartYear = computed(() => {
+  if (!rawStartYear) return "";
+  if (rawStartYear.includes("-")) return rawStartYear;
+  const startYear = Number(rawStartYear);
+  const nowYear = new Date().getFullYear();
+  if (!Number.isFinite(startYear)) return rawStartYear;
+  return nowYear > startYear ? `${startYear}-${nowYear}` : String(startYear);
+});
 const siteIcp = ref(import.meta.env.VITE_SITE_ICP);
 const siteAnthor = ref(import.meta.env.VITE_SITE_ANTHOR);
 const siteUrl = computed(() => {

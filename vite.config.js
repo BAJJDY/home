@@ -1,8 +1,7 @@
 /* eslint-disable no-undef */
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig } from "vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 import { resolve } from "path";
-import { VitePWA } from "vite-plugin-pwa";
 import vue from "@vitejs/plugin-vue";
 import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
@@ -27,7 +26,7 @@ const verifyToken = (req) => {
     .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   return token === expectedEncoded;
 };
-export default ({ mode }) =>
+export default () =>
   defineConfig({
     plugins: [
       vue(),
@@ -85,92 +84,6 @@ export default ({ mode }) =>
           });
         },
       },
-      VitePWA({
-        registerType: "autoUpdate",
-        workbox: {
-          skipWaiting: true,
-          clientsClaim: true,
-          runtimeCaching: [
-            {
-              urlPattern: /(.*?)\.(js|css|woff2|woff|ttf)/,
-              handler: "CacheFirst",
-              options: {
-                cacheName: "js-css-cache",
-              },
-            },
-            {
-              urlPattern: /\/images\//,
-              handler: "CacheFirst",
-              options: {
-                cacheName: "local-image-cache",
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 30 * 24 * 60 * 60,
-                },
-              },
-            },
-            {
-              // 一言接口必须走网络，不能进缓存
-              urlPattern: /\/api\/hitokoto/,
-              handler: "NetworkOnly",
-              method: "GET",
-            },
-            {
-              // 随机壁纸接口同理，缓存会让每次都是同一张图
-              urlPattern: /\/api\/(fj|dm|bg\/)/,
-              handler: "NetworkOnly",
-              method: "GET",
-            },
-          ],
-        },
-        manifest: {
-          name: loadEnv(mode, process.cwd()).VITE_SITE_NAME,
-          short_name: loadEnv(mode, process.cwd()).VITE_SITE_NAME,
-          description: loadEnv(mode, process.cwd()).VITE_SITE_DES,
-          display: "standalone",
-          start_url: "/",
-          theme_color: "#424242",
-          background_color: "#424242",
-          icons: [
-            {
-              src: "/images/icon/48.png",
-              sizes: "48x48",
-              type: "image/png",
-            },
-            {
-              src: "/images/icon/72.png",
-              sizes: "72x72",
-              type: "image/png",
-            },
-            {
-              src: "/images/icon/96.png",
-              sizes: "96x96",
-              type: "image/png",
-            },
-            {
-              src: "/images/icon/128.png",
-              sizes: "128x128",
-              type: "image/png",
-            },
-            {
-              src: "/images/icon/144.png",
-              sizes: "144x144",
-              type: "image/png",
-            },
-            {
-              src: "/images/icon/192.png",
-              sizes: "192x192",
-              type: "image/png",
-            },
-            {
-              src: "/images/icon/512.png",
-              sizes: "512x512",
-              type: "image/png",
-            },
-          ],
-        },
-      }),
-      // 同时产出 .gz 与 .br，server.js 会按 Accept-Encoding 直出预压缩文件
       viteCompression({
         algorithm: "gzip",
         verbose: false,
@@ -186,6 +99,11 @@ export default ({ mode }) =>
         compressionOptions: { level: 9 },
       }),
     ],
+    // 每次构建注入时间戳：App.vue 用它判断前端资源是否过期，
+    // 避免 Service Worker / 浏览器缓存让用户一直看到旧版本
+    define: {
+      __BUILD_TS__: JSON.stringify(String(Date.now())),
+    },
     server: {
       port: 3000,
       strictPort: false,

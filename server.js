@@ -2,7 +2,6 @@ import express from "express";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import path from "path";
 import { fileURLToPath } from "url";
-import { Readable } from "stream";
 import fs from "fs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -103,6 +102,7 @@ const imageGuard = (req, res, next) => {
 
 /* -------------------------------- 图片代理 -------------------------------- */
 
+// 不做缓存：随机壁纸要求每次刷新都不同，缓存会让用户反复看到同几张图
 const IMAGE_CACHE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
   Pragma: "no-cache",
@@ -182,13 +182,8 @@ const serveImage = async (sourceUrl, req, res) => {
       return;
     }
 
-    const stream = Readable.fromWeb(upstream.body);
-    stream.on("error", () => {
-      if (!res.headersSent) res.status(502);
-      res.end();
-    });
-    res.on("close", () => stream.destroy());
-    stream.pipe(res);
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    res.end(buffer);
   } catch (err) {
     console.warn(`[image] ${sourceUrl} -> ${err.message}`);
     if (!res.headersSent) {
@@ -221,11 +216,12 @@ const contentTypeFor = (filePath) =>
   MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
 
 const cacheControlFor = (filePath) => {
-  if (
-    /[\\/]assets[\\/]/.test(filePath) ||
-    /\.(webp|jpe?g|png|gif|svg|ttf|woff2?)$/i.test(filePath)
-  ) {
+  // 带内容 hash 的构建产物才能长缓存；普通图片改了文件名不变，缓存太久会看不到更新
+  if (/[\\/]assets[\\/]/.test(filePath)) {
     return "public, max-age=31536000, immutable";
+  }
+  if (/\.(webp|jpe?g|png|gif|svg|ttf|woff2?)$/i.test(filePath)) {
+    return "public, max-age=3600";
   }
   if (/[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/.test(filePath)) {
     return "no-cache";
@@ -292,11 +288,9 @@ app.use(
   express.static(DIST_DIR, {
     index: ["index.html"],
     setHeaders(res, filePath) {
-      if (/[\\/]assets[\\/]/.test(filePath) || /\.(webp|jpe?g|png|ttf|woff2?)$/i.test(filePath)) {
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-      } else if (/[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/.test(filePath)) {
-        res.setHeader("Cache-Control", "no-cache");
-      }
+      // 统一走 cacheControlFor：只有 /assets/ 下的带 hash 文件才 immutable
+      const cache = cacheControlFor(filePath);
+      if (cache) res.setHeader("Cache-Control", cache);
     },
   })
 );
@@ -338,6 +332,64 @@ app.use(
     },
   })
 );
+
+/* ------------------------------- GitHub 统计 ------------------------------ */
+const GITHUB_USER = process.env.GITHUB_USER || "BAJJDY";
+const GITHUB_TTL = 30 * 60 * 1000;
+let githubCache = { at: 0, data: null };
+
+app.get("/api/github", async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+
+  if (githubCache.data && Date.now() - githubCache.at < GITHUB_TTL) {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(githubCache.data);
+    return;
+  }
+
+  try {
+    const headers = { "User-Agent": UA, Accept: "application/vnd.github+json" };
+    if (process.env.GITHUB_TOKEN) {
+      headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    }
+
+    const [userRes, repoRes] = await Promise.all([
+      fetch(`https://api.github.com/users/${GITHUB_USER}`, { headers }),
+      fetch(`https://api.github.com/users/${GITHUB_USER}/repos?sort=pushed&per_page=1`, {
+        headers,
+      }),
+    ]);
+
+    if (!userRes.ok) throw new Error(`github ${userRes.status}`);
+    const user = await userRes.json();
+    const repos = repoRes.ok ? await repoRes.json() : [];
+    const latest = Array.isArray(repos) && repos[0] ? repos[0] : null;
+
+    const data = {
+      ok: true,
+      login: user.login,
+      repos: user.public_repos ?? 0,
+      followers: user.followers ?? 0,
+      following: user.following ?? 0,
+      created: user.created_at || null,
+      latest: latest
+        ? {
+            name: latest.name,
+            pushed: latest.pushed_at,
+            stars: latest.stargazers_count ?? 0,
+            url: latest.html_url,
+          }
+        : null,
+    };
+
+    githubCache = { at: Date.now(), data };
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(data);
+  } catch (err) {
+    console.warn(`[github] ${err.message}`);
+    res.status(502).json({ ok: false, reason: err.message });
+  }
+});
 
 const imageRoutes = ["/api/fj", "/api/bg/fengjing"];
 const animeRoutes = ["/api/dm", "/api/bg/dongman"];

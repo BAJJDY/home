@@ -75,12 +75,17 @@ const siteUrl = computed(() => {
 // 更新日志
 const upData = reactive({
   new: [
-    "改为 BAJJDY 个人主页",
-    "一言 API 多源切换",
-    "壁纸支持随机风景/动漫",
-    "自定义字体支持",
+    "壁纸改纯外部加载，按槽位缓存秒开",
+    "站点列表接入 IP / OpenList / Live2D",
+    "液态玻璃卡片与按钮质感",
+    "时光胶囊已过/剩余按秒校准",
   ],
-  fix: ["移除天气 API", "移除音乐播放器", "优化时光胶囊计算", "修复社交链接"],
+  fix: [
+    "修复壁纸加载时露出占位文字",
+    "修复设置页移动端两列挤压",
+    "修复更新日志卡片发黑",
+    "移除本地壁纸依赖",
+  ],
 });
 
 // 跳转源代码仓库
@@ -98,9 +103,16 @@ const jumpTo = (url) => {
   transform: translate(-50%, -50%);
   width: 80%;
   height: 80%;
-  background: rgb(255 255 255 / 40%);
-  border-radius: 6px;
+  // 原来是 40% 白底，白字压上去基本看不清，观感也发灰；改成深色玻璃
+  background: rgba(82, 88, 99, 0.88);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 20px;
   padding: 40px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 
   .close {
     position: absolute;
@@ -174,13 +186,18 @@ const jumpTo = (url) => {
       .update {
         margin-top: 30px;
         height: 100%;
-        background: rgba(255, 255, 255, 0.2) !important;
-        border: 1px solid rgba(255, 255, 255, 0.35) !important;
+        background: rgba(255, 255, 255, 0.22) !important;
+        border: 1px solid rgba(255, 255, 255, 0.3) !important;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.16),
+          0 10px 24px rgba(0, 0, 0, 0.16) !important;
+        color: #ffffff !important;
 
         :deep(.el-card__header) {
-          background: rgba(255, 255, 255, 0.08) !important;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.25) !important;
+          background: rgba(255, 255, 255, 0.1) !important;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
           color: #fff !important;
+          font-weight: 600;
         }
 
         :deep(.el-card__body) {
@@ -191,7 +208,7 @@ const jumpTo = (url) => {
             padding: 20px;
             height: calc(100% - 56px);
             overflow-y: auto;
-            color: rgba(255, 255, 255, 0.9);
+            color: rgba(255, 255, 255, 0.96);
 
             .uptext {
               display: flex;
@@ -233,6 +250,89 @@ const jumpTo = (url) => {
           height: 28px;
           margin-right: 6px;
         }
+      }
+    }
+  }
+}
+
+// 移动端：两列并排会把内容挤成一团，改成单列滚动
+@media (max-width: 720px) {
+  .set {
+    width: 94%;
+    height: 90%;
+    padding: 18px 14px 22px;
+    border-radius: 16px;
+    overflow-y: auto;
+
+    .close {
+      top: 10px;
+      right: 10px;
+    }
+
+    .el-row {
+      height: auto;
+      flex-wrap: wrap;
+      row-gap: 14px;
+
+      :deep(.el-col) {
+        width: 100% !important;
+        max-width: 100%;
+        flex: 0 0 100%;
+        padding: 0 !important;
+      }
+
+      .left {
+        height: auto;
+        padding-left: 0 !important;
+        padding-bottom: 0;
+        justify-content: flex-start;
+
+        .logo {
+          height: auto;
+          min-height: 0;
+          transform: none;
+          padding-left: 0;
+          text-align: center;
+
+          .bg {
+            font-size: 2.6rem;
+          }
+
+          .sm {
+            font-size: 1.2rem;
+          }
+        }
+
+        .version {
+          justify-content: center;
+          margin-top: 10px;
+
+          .num {
+            font-size: 1.4rem;
+          }
+        }
+
+        .update {
+          margin-top: 14px;
+          height: auto;
+          max-height: 40vh;
+
+          :deep(.el-card__body) {
+            height: auto;
+          }
+
+          .upnote {
+            height: auto;
+            max-height: 30vh;
+            padding: 14px;
+          }
+        }
+      }
+
+      .right {
+        height: auto;
+        padding-right: 0 !important;
+        justify-content: flex-start;
       }
     }
   }

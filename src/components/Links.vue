@@ -132,16 +132,28 @@ const jumpLink = (data, event) => {
       animation: fade 0.5s;
       overflow: hidden;
       cursor: pointer;
-      transition: transform 0.2s ease;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      transition:
+        transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.28s ease,
+        box-shadow 0.28s ease,
+        border-color 0.28s ease;
+      // Liquid Glass button 的悬停态：玻璃在指针下膨胀（常驻只用便宜的半透明底）
       &:hover {
-        transform: translateY(-3px) scale(1.02);
-        background: rgb(0 0 0 / 40%);
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-        transition: 0.25s ease;
+        transform: translateY(-3px) scale(1.03);
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.3);
+        backdrop-filter: blur(12px) saturate(150%);
+        -webkit-backdrop-filter: blur(12px) saturate(150%);
+        box-shadow:
+          0 10px 28px rgba(0, 0, 0, 0.18),
+          inset 0 1px 0 rgba(255, 255, 255, 0.14);
       }
       &:active {
         transform: scale(0.96);
-        transition: 0.1s;
+        transition-duration: 0.12s;
       }
       .ripple {
         position: absolute;

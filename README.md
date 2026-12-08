@@ -183,19 +183,33 @@ npm run smoke:cf      # 或 node scripts/cf-smoke.mjs
 
 #### 网站背景
 
-可以在 `public/images` 中修改网站背景
+背景全部走接口实时取图，**不使用本地壁纸**：
 
-如果想要添加更多的本地图片作为网站背景，可以将图片重命名 `background+数字` 的形式，并在 `src/components/Background/index.vue` 中进行修改：
+- `/api/fj` → 随机风景图
+- `/api/dm` → 随机动漫图
 
-```js
+实现在 `src/components/Background.vue`：直接 `<img :src="generateUrl(coverType)">`，
+请求失败会换一个时间戳重试 3 次，仍失败则保持空背景（`.bg-box` 上有深色渐变兜底，不会白屏）。
 
-if (type == 0) {
-  // 修改此处 Math.random() 后面的第一个数字为图片的数量
-  bgUrl.value = `/images/background${Math.floor(
-    Math.random() * 10 + 1
-  )}.webp`;
-}
-```
+想换成自己的图源，改 `functions/api/{fj,dm}.js` 与 `server.js` 里的 `IMAGE_SOURCES` 即可。
+`public/images/background*.jpg` 已不再被引用，可以删掉（保留也不影响）。
+
+#### 液态玻璃样式（Liquid Glass）
+
+卡片与站点列表的玻璃质感适配自 [BAJJDY/liquid-glass](https://github.com/BAJJDY/liquid-glass)（MIT）。
+原库用 React 19 + WebGL2 绘制折射，本站是 Vue，因此复刻的是它的 **CSS 兜底视觉**，参数集中在
+`src/style/global.scss` 的 `@mixin glass-card` / `@mixin glass-button` / `@mixin glass-press`：
+
+| 参数 | 取值 |
+| --- | --- |
+| 深色玻璃底色 | `rgba(40, 40, 40, 0.62)` |
+| 霜化 | `backdrop-filter: blur(3px) saturate(150%)` |
+| 边缘 | `1px solid rgba(255, 255, 255, 0.3)` |
+| 阴影 | `0 16.5px 36px` + `0 26.4px 55.9px rgba(0, 0, 0, 0.08)` |
+| 按钮 | `rgba(255,255,255,.10)` + `blur(12px)`，按下膨胀 `scale(1.03)` |
+
+应用位置：`.cards`（一言/时间等卡片）、`.links .item`（站点列表；常驻只给半透明底，
+悬停才加 `backdrop-filter`，避免一排卡片同时模糊导致手机掉帧）。
 
 #### 网站图标
 

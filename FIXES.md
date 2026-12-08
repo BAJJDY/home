@@ -215,6 +215,28 @@
 - **验证**：部署后线上 bundle 为 `index-aa0bd453.js`，`/images/background1.jpg` 200 (52KB)，
   `/api/dm`、`/api/fj` 仍返回图片，`/api/zzz` 仍是 JSON 404。
 
+### 24. 壁纸改为纯外部加载（去掉本地图）
+
+- **要求**：不要本地壁纸，只走外部图源。
+- **改法**：`Background.vue` 删掉 `localWallpapers` / `getLocalWallpaper` / 预加载替换逻辑，
+  直接 `<img :src="generateUrl(type)">`；失败时换时间戳重试 3 次，仍失败则清空 `bgUrl`，
+  由 `.bg-box` 的深色渐变背景兜底（不是图片，不会白屏）。
+- **代价**：上游慢的时候背景会先空几秒（这是"不要本地图"的必然结果）。
+- **验证**：线上 `dist/assets/*.js` 里 `background*.jpg` 引用为 0，`/api/dm`、`/api/fj` 均 200。
+
+### 25. 适配 BAJJDY/liquid-glass
+
+- **仓库**：React 19 + Tailwind v4 + WebGL2，组件 20+ 个（含 `@ui-sdk/core`、`radix-ui`），
+  直接搬进 Vue 3 项目不现实。
+- **取法**：用它每个组件自带的 **CSS 兜底样式**（`fallback` 常量 + `CARD_OPTICS` + `SHADOW`），
+  在 `src/style/global.scss` 里做成三个 mixin，应用到底座元素。
+- **落点**：
+  - `.cards`（一言/时间/内容卡片）→ `glass-card` + `glass-press`，圆角 16px → 20px；
+  - `.links .item`（站点列表）→ `glass-button` 的悬停态（膨胀 `scale(1.03)` + 白边 + 内高光），
+    常驻只给 `rgba(255,255,255,.05)`，`backdrop-filter` 只在 `:hover` 时加 —— 一排卡片常驻模糊会让手机掉帧。
+- **验证**：构建产物 CSS 内含 `40,40,40`、`saturate(150%)`、`16.5px 36px` 三处特征值，
+  线上 `index-bdd06eb3.css` 已包含。
+
 ## 四、仍然需要注意（没动代码的部分）
 
 1. **`VITE_API_SECRET_KEY` 是公开的**：它被 Vite 内联进 `dist/assets/*.js`，`functions` 里也硬编码同一份。

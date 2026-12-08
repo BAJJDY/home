@@ -19,31 +19,11 @@ import { mainStore } from "@/store";
 
 const store = mainStore();
 const bgUrl = ref("");
-let preloadToken = 0;
 let isInitialized = false;
-
-// 本地图先上屏（秒开），远程随机图在后台加载完再替换。
-// 上游偶尔返回几 MB 原图，超过这个时间就不再等了
-const REMOTE_TIMEOUT = 15000;
-
-const localWallpapers = {
-  fj: [
-    "/images/background1.jpg",
-    "/images/background2.jpg",
-    "/images/background3.jpg",
-    "/images/background4.jpg",
-    "/images/background5.jpg",
-  ],
-  dm: [
-    "/images/background6.jpg",
-    "/images/background7.jpg",
-    "/images/background8.jpg",
-    "/images/background9.jpg",
-    "/images/background10.jpg",
-  ],
-};
-
-const isRemoteUrl = (url) => typeof url === "string" && url.startsWith("/api/");
+let currentType = "";
+// 单张图失败时最多换源重试的次数，避免无限重试打爆接口
+let retryLeft = 0;
+const MAX_RETRY = 3;
 
 const showContent = () => {
   if (!store.imgLoadStatus) {
@@ -56,38 +36,11 @@ const generateUrl = (type) => {
   return isFj ? "/api/fj?t=" + Date.now() : "/api/dm?t=" + Date.now();
 };
 
-const getLocalWallpaper = (type) => {
-  const isFj = type == 1 || type === "1";
-  const list = isFj ? localWallpapers.fj : localWallpapers.dm;
-  return list[Math.floor(Math.random() * list.length)];
-};
-
-const changeBg = (type, forceLocal = false) => {
-  const token = ++preloadToken;
-
-  // 1. 本地壁纸立即显示，页面不会出现空白背景
-  bgUrl.value = getLocalWallpaper(type);
-  showContent();
-
-  if (forceLocal) return;
-
-  // 2. 后台加载远程随机图，成功后再替换（同 URL 命中浏览器缓存，替换是瞬时的）
-  const remoteUrl = generateUrl(type);
-  const img = new Image();
-  const timer = setTimeout(() => {
-    if (token === preloadToken) img.src = "";
-  }, REMOTE_TIMEOUT);
-
-  img.onload = () => {
-    clearTimeout(timer);
-    if (token !== preloadToken) return;
-    bgUrl.value = remoteUrl;
-  };
-  img.onerror = () => {
-    clearTimeout(timer);
-    // 远程失败就保持本地图，不做循环重试
-  };
-  img.src = remoteUrl;
+// 直接用外部图源，不使用本地壁纸
+const changeBg = (type, resetRetry = true) => {
+  currentType = type;
+  if (resetRetry) retryLeft = MAX_RETRY;
+  bgUrl.value = generateUrl(type);
 };
 
 const onImgLoad = () => {
@@ -95,10 +48,14 @@ const onImgLoad = () => {
 };
 
 const onImgError = () => {
-  // 当前是远程图且加载失败：退回本地图
-  if (isRemoteUrl(bgUrl.value)) {
-    bgUrl.value = getLocalWallpaper(store.coverType);
+  if (retryLeft > 0) {
+    retryLeft -= 1;
+    // 上游偶发失败：换一个时间戳再取一次
+    bgUrl.value = generateUrl(currentType);
+    return;
   }
+  // 全部失败：保持空背景，由 CSS 渐变兜底，不再重试
+  bgUrl.value = "";
 };
 
 watch(
@@ -115,7 +72,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  preloadToken += 1;
+  retryLeft = 0;
 });
 </script>
 
@@ -128,6 +85,10 @@ onBeforeUnmount(() => {
   height: 100%;
   z-index: -1;
   overflow: hidden;
+  // 图片加载期间/失败后的底色，避免出现纯白背景
+  background:
+    radial-gradient(circle at 30% 20%, #2f3640 0%, transparent 55%),
+    linear-gradient(160deg, #1f2429 0%, #15181b 100%);
 }
 
 .bg {

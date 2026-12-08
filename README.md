@@ -104,6 +104,29 @@ docker compose up -d --build
 
 项目内置 `functions/` 目录（Pages Functions），可直接在 Cloudflare Pages 上跑，无需自建服务器。
 
+> **重要**：线上 `home` 项目是 **Direct Upload** 类型（未连接 GitHub），
+> `git push` **不会**触发部署，必须用 wrangler 手动上传构建产物。
+
+```bash
+# 1. 构建（产出 dist + .br/.gz）
+pnpm build
+
+# 2. 上传（会把 functions/ 一起打包，同时上传 _headers / _redirects / _routes.json）
+npx wrangler pages deploy dist --project-name home --branch main
+```
+
+首次使用需要 `npx wrangler login`，或直接给环境变量：
+
+```bash
+export CLOUDFLARE_API_TOKEN=xxx
+export CLOUDFLARE_ACCOUNT_ID=xxx
+```
+
+> `wrangler pages deploy` 必须带 `functions/` 目录（在项目根），否则接口不会被上传 ——
+> 这是之前 `/api/*` 返回首页 HTML 的根因（域名绑在了没有 Functions 的项目上）。
+
+如果想改用 Git 自动部署，需要在 Cloudflare 重新创建项目并连接仓库，配置如下：
+
 | 配置项 | 值 |
 | --- | --- |
 | 框架预设 | None / Vite |

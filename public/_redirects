@@ -1,2 +1,3 @@
-/api/* /api-404.json 404
+# 单页站点：静态路径回退到 index.html
+# /api/* 由 Pages Functions 处理，_redirects 不会作用于 Functions 路由
 /* /index.html 200

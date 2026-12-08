@@ -161,6 +161,47 @@
   再用打包产物跑一遍 → `403`、`204`、`200 image/webp` 行为一致。
 - `typeof process !== "undefined"` 的守卫在 neutral 平台下保留正确，Workers 里不会命中。
 
+## 三点六、线上部署与域名（本来才是壁纸出不来的根因）
+
+### 20. `bajjdy.top` 绑在了 live2d 项目上
+
+- **现象**：线上 `/api/fj`、`/api/dm` 返回 `content-type: text/html` 的 648 字节 `index.html`，
+  `<img>` 解码失败 → 壁纸空白。
+- **原因**：`bajjdy.top` / `www.bajjdy.top` 的 CNAME 指向 `live2d-c2a.pages.dev`，
+  而 live2d 项目里没有 `functions/`，`/api/*` 匹配不到函数，掉进 SPA 回退拿到首页 HTML。
+- **改法**（Cloudflare API 操作）：
+  1. 给 live2d 项目加 `live2d.bajjdy.top`（手动建 CNAME → `live2d-c2a.pages.dev`），等证书 `active`；
+  2. 从 live2d 解绑 `bajjdy.top`、`www.bajjdy.top`；
+  3. 把两个域绑到 `home` 项目，DNS CNAME 改为 `home-6lp.pages.dev`；
+  4. 等两个证书 `active`。
+- **结果**：
+
+  | 域名 | 项目 | 状态 |
+  | --- | --- | --- |
+  | `bajjdy.top` / `www.bajjdy.top` | home | active |
+  | `live2d.bajjdy.top` | live2d | active（新前缀） |
+
+### 21. `home` 是 Direct Upload 项目，`git push` 不会部署
+
+- **现象**：push 后线上仍是旧 commit，项目 `source` 为 `null`。
+- **改法**：用 wrangler 上传构建产物 + Functions：
+
+  ```bash
+  pnpm build
+  CLOUDFLARE_API_TOKEN=xxx CLOUDFLARE_ACCOUNT_ID=xxx \
+    npx wrangler pages deploy dist --project-name home --branch main
+  ```
+
+- 上传日志里会看到 `_headers`、`_redirects`、`Functions bundle`、`_routes.json` 四项，缺一不可。
+
+### 22. `/api/*` 的未知路径仍返回首页 HTML
+
+- `/api/zzz` 原来返回 `index.html`（200）。`_redirects` 里的 `404` 状态码 Cloudflare 不支持，
+  那行被忽略，于是落到 `/* /index.html 200`。
+- **改法**：删掉无效规则，新增 `functions/api/[[path]].js` 兜底，返回 `{"code":404,"msg":"Not Found"}`；
+  更具体的路由（`/api/fj` 等）优先匹配。部署后实测 `/api/zzz` → `404 application/json`，
+  `/api/fj`、`/api/dm` 仍是图片，`/api/hitokoto` 仍是 403。
+
 ## 四、仍然需要注意（没动代码的部分）
 
 1. **`VITE_API_SECRET_KEY` 是公开的**：它被 Vite 内联进 `dist/assets/*.js`，`functions` 里也硬编码同一份。

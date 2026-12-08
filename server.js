@@ -2,38 +2,70 @@ import express from "express";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import path from "path";
 import { fileURLToPath } from "url";
-import https from "https";
-import http from "http";
-import crypto from "crypto";
+import { Readable } from "stream";
+import fs from "fs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const API_SECRET = process.env.API_SECRET || "BAJJDY_API_SECRET_KEY_2026_06_15";
+
+const DIST_DIR = path.join(__dirname, "dist");
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
+
+// 图片源（上游返回 302 + 相对路径，必须在服务端解析后跟随）
+const IMAGE_SOURCES = {
+  fj: "https://tu.ltyuanfang.cn/api/fengjing.php",
+  dm: "https://t.alcy.cc/ycy",
+};
+
+const IMAGE_TIMEOUT = Number(process.env.IMAGE_TIMEOUT) || 15000; // ms
+const IMAGE_MAX_BYTES = Number(process.env.IMAGE_MAX_BYTES) || 8 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+
+// 允许的引用来源（除同源外）。用逗号分隔域名
+const ALLOWED_REFERER_HOSTS = (
+  process.env.ALLOWED_REFERER_HOSTS || "bajjdy.top,localhost,127.0.0.1"
+)
+  .split(",")
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+
+app.disable("x-powered-by");
+
+/* ------------------------------ 鉴权 / 防护 ------------------------------ */
 
 // 一言接口 token 验证
 const verifyHitokotoToken = (req, res, next) => {
   const token = req.headers["x-request-token"];
   const time = req.headers["x-request-time"];
-  if (!token || !time) {
+
+  const ts = Number.parseInt(time, 10);
+  if (!token || typeof token !== "string" || !Number.isFinite(ts)) {
     res.status(403).type("text/plain").send("403 Forbidden");
     return;
   }
-  const now = Date.now();
-  if (Math.abs(now - parseInt(time)) > 5 * 60 * 1000) {
+  if (Math.abs(Date.now() - ts) > 5 * 60 * 1000) {
     res.status(403).type("text/plain").send("403 Forbidden");
     return;
   }
-  const path = req.originalUrl.replace(/\?.*$/, "");
-  const raw = `${path}|${time}|${API_SECRET}`;
+
+  const pathname = req.originalUrl.replace(/\?.*$/, "");
+  const raw = `${pathname}|${ts}|${API_SECRET}`;
   let expected = "";
   for (let i = 0; i < raw.length; i++) {
-    expected += String.fromCharCode(raw.charCodeAt(i) ^ API_SECRET.charCodeAt(i % API_SECRET.length));
+    expected += String.fromCharCode(
+      raw.charCodeAt(i) ^ API_SECRET.charCodeAt(i % API_SECRET.length)
+    );
   }
   const expectedEncoded = Buffer.from(expected).toString("base64")
-    .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+
   if (token !== expectedEncoded) {
     res.status(403).type("text/plain").send("403 Forbidden");
     return;
@@ -41,17 +73,235 @@ const verifyHitokotoToken = (req, res, next) => {
   next();
 };
 
-// 图片接口 referer 验证
-const imageGuard = (req, res, next) => {
+// 图片接口 referer 验证：严格比较 host，避免 "?x=bajjdy.top" 这类子串绕过
+const isRefererAllowed = (req) => {
   const referer = req.headers.referer || req.headers.referrer || "";
-  const host = req.headers.host || "";
-  if (referer && !referer.includes(host) && !referer.includes("BAJJDY.top") && !referer.includes("localhost")) {
-    return res.status(403).json({ code: 403, msg: "Forbidden" });
+  if (!referer) return true; // 直接打开图片链接时放行
+
+  let u;
+  try {
+    u = new URL(referer);
+  } catch {
+    return false;
+  }
+
+  const host = (req.headers.host || "").toLowerCase().split(":")[0];
+  const refHost = u.host.toLowerCase().split(":")[0];
+  if (host && refHost === host) return true;
+  return ALLOWED_REFERER_HOSTS.some(
+    (allowed) => refHost === allowed || refHost.endsWith(`.${allowed}`)
+  );
+};
+
+const imageGuard = (req, res, next) => {
+  if (!isRefererAllowed(req)) {
+    res.status(403).json({ code: 403, msg: "Forbidden" });
+    return;
   }
   next();
 };
 
-app.use(express.static(path.join(import.meta.dirname, "dist")));
+/* -------------------------------- 图片代理 -------------------------------- */
+
+const IMAGE_CACHE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
+// 手动跟随重定向，把相对 Location 解析成绝对地址
+const fetchImage = async (url, depth = 0) => {
+  if (depth > MAX_REDIRECTS) throw new Error("too many redirects");
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), IMAGE_TIMEOUT);
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: ac.signal,
+      headers: {
+        "User-Agent": UA,
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        Referer: new URL(url).origin + "/",
+      },
+    });
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location) throw new Error("redirect without location");
+      // 关键：上游使用的是相对路径（/pic/pc/xxx.webp），必须基于当前 URL 解析
+      const next = new URL(location, url).toString();
+      try {
+        await response.body?.cancel();
+      } catch {
+        /* ignore */
+      }
+      return fetchImage(next, depth + 1);
+    }
+
+    if (!response.ok || !response.body) {
+      throw new Error(`upstream status ${response.status}`);
+    }
+
+    const length = Number(response.headers.get("content-length") || 0);
+    if (length > IMAGE_MAX_BYTES) {
+      try {
+        await response.body.cancel();
+      } catch {
+        /* ignore */
+      }
+      throw new Error(`image too large: ${length}`);
+    }
+
+    return response;
+  } catch (err) {
+    if (err?.name === "AbortError") throw new Error("upstream timeout");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const serveImage = async (sourceUrl, req, res) => {
+  Object.entries(IMAGE_CACHE_HEADERS).forEach(([k, v]) => res.setHeader(k, v));
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+
+  try {
+    const upstream = await fetchImage(sourceUrl);
+    const contentType = upstream.headers.get("content-type") || "image/jpeg";
+    res.setHeader("Content-Type", contentType);
+
+    if (req.method === "HEAD") {
+      try {
+        await upstream.body?.cancel();
+      } catch {
+        /* ignore */
+      }
+      res.end();
+      return;
+    }
+
+    const stream = Readable.fromWeb(upstream.body);
+    stream.on("error", () => {
+      if (!res.headersSent) res.status(502);
+      res.end();
+    });
+    res.on("close", () => stream.destroy());
+    stream.pipe(res);
+  } catch (err) {
+    console.warn(`[image] ${sourceUrl} -> ${err.message}`);
+    if (!res.headersSent) {
+      res.status(502).type("text/plain").send(`Image fetch error: ${err.message}`);
+    } else {
+      res.end();
+    }
+  }
+};
+
+/* ------------------------------ 预压缩静态资源 ------------------------------ */
+// 构建时会产出 .gz / .br，这里按 Accept-Encoding 直接吐压缩后的文件，
+// 避免 express.static 每次都发未压缩的 343KB JS
+
+const MIME_TYPES = {
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+const PRECOMPRESSIBLE = /\.(js|mjs|css|html|json|webmanifest|svg|xml|txt)$/i;
+
+const contentTypeFor = (filePath) =>
+  MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+
+const cacheControlFor = (filePath) => {
+  if (
+    /[\\/]assets[\\/]/.test(filePath) ||
+    /\.(webp|jpe?g|png|gif|svg|ttf|woff2?)$/i.test(filePath)
+  ) {
+    return "public, max-age=31536000, immutable";
+  }
+  if (/[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/.test(filePath)) {
+    return "no-cache";
+  }
+  return null;
+};
+
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(req.path);
+  } catch {
+    return next();
+  }
+  // "/" 与目录型请求映射到 index.html，才能命中它的 .br/.gz
+  const normalizedPath = urlPath.endsWith("/") ? `${urlPath}index.html` : urlPath;
+  if (!PRECOMPRESSIBLE.test(normalizedPath)) return next();
+
+  const rel = normalizedPath.replace(/^\/+/, "");
+  if (!rel || rel.split("/").includes("..")) return next();
+  const target = path.join(DIST_DIR, rel);
+
+  const accept = String(req.headers["accept-encoding"] || "").toLowerCase();
+  const candidates = [];
+  if (accept.includes("br")) candidates.push([`${target}.br`, "br"]);
+  if (accept.includes("gzip")) candidates.push([`${target}.gz`, "gzip"]);
+  if (!candidates.length) return next();
+
+  for (const [file, encoding] of candidates) {
+    let stat;
+    try {
+      stat = fs.statSync(file);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+
+    res.setHeader("Content-Type", contentTypeFor(target));
+    res.setHeader("Content-Encoding", encoding);
+    res.setHeader("Vary", "Accept-Encoding");
+    res.setHeader("Content-Length", stat.size);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    const cache = cacheControlFor(target);
+    if (cache) res.setHeader("Cache-Control", cache);
+
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    fs.createReadStream(file)
+      .on("error", () => res.destroy())
+      .pipe(res);
+    return;
+  }
+
+  next();
+});
+
+/* --------------------------------- 静态资源 -------------------------------- */
+
+app.use(
+  express.static(DIST_DIR, {
+    index: ["index.html"],
+    setHeaders(res, filePath) {
+      if (/[\\/]assets[\\/]/.test(filePath) || /\.(webp|jpe?g|png|ttf|woff2?)$/i.test(filePath)) {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (/[\\/](index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$/.test(filePath)) {
+        res.setHeader("Cache-Control", "no-cache");
+      }
+    },
+  })
+);
+
+/* ---------------------------------- 接口 ---------------------------------- */
 
 app.use(
   "/api/hitokoto-fallback",
@@ -60,8 +310,13 @@ app.use(
     target: "https://api.xygeng.cn",
     changeOrigin: true,
     pathRewrite: { "^/api/hitokoto-fallback": "/one" },
+    proxyTimeout: 10000,
+    timeout: 10000,
     onProxyRes: (proxyRes, req, res) => {
       res.setHeader("Access-Control-Allow-Origin", "*");
+    },
+    onError: (err, req, res) => {
+      if (!res.headersSent) res.status(502).type("text/plain").send("API error");
     },
   })
 );
@@ -73,55 +328,77 @@ app.use(
     target: "https://international.v1.hitokoto.cn",
     changeOrigin: true,
     pathRewrite: { "^/api/hitokoto": "" },
+    proxyTimeout: 10000,
+    timeout: 10000,
     onProxyRes: (proxyRes, req, res) => {
       res.setHeader("Access-Control-Allow-Origin", "*");
+    },
+    onError: (err, req, res) => {
+      if (!res.headersSent) res.status(502).type("text/plain").send("API error");
     },
   })
 );
 
-const fetchImageAndProxy = (url, res) => {
-  // 强制禁止浏览器和中间缓存，确保每次请求都是新的图片
-  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-  res.setHeader("Pragma", "no-cache");
-  res.setHeader("Expires", "0");
-  const protocol = url.startsWith("https") ? https : http;
-  const req = protocol.get(url, { headers: { "User-Agent": "Mozilla/5.0" } }, (response) => {
-    if (response.statusCode === 301 || response.statusCode === 302) {
-      const redirectUrl = response.headers.location;
-      fetchImageAndProxy(redirectUrl, res);
-    } else {
-      res.setHeader("Content-Type", response.headers["content-type"] || "image/jpeg");
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      // 再次确保下游响应不携带缓存指令覆盖
-      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-      response.pipe(res);
-    }
-  });
-  req.on("error", (err) => {
-    res.status(500).send("Image fetch error");
-  });
-};
+const imageRoutes = ["/api/fj", "/api/bg/fengjing"];
+const animeRoutes = ["/api/dm", "/api/bg/dongman"];
 
-app.get("/api/fj", imageGuard, (req, res) => {
-  fetchImageAndProxy("https://tu.ltyuanfang.cn/api/fengjing.php", res);
+imageRoutes.forEach((route) => {
+  app.get(route, imageGuard, (req, res) => serveImage(IMAGE_SOURCES.fj, req, res));
+  app.head(route, imageGuard, (req, res) => serveImage(IMAGE_SOURCES.fj, req, res));
 });
 
-app.get("/api/bg/fengjing", imageGuard, (req, res) => {
-  fetchImageAndProxy("https://tu.ltyuanfang.cn/api/fengjing.php", res);
+animeRoutes.forEach((route) => {
+  app.get(route, imageGuard, (req, res) => serveImage(IMAGE_SOURCES.dm, req, res));
+  app.head(route, imageGuard, (req, res) => serveImage(IMAGE_SOURCES.dm, req, res));
 });
 
-app.get("/api/dm", imageGuard, (req, res) => {
-  fetchImageAndProxy("https://t.alcy.cc/ycy", res);
+/* --------------------------------- SPA 回退 -------------------------------- */
+
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  if (req.path.startsWith("/api/")) {
+    res.status(404).json({ code: 404, msg: "Not Found" });
+    return;
+  }
+  if (req.accepts("html")) {
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.join(DIST_DIR, "index.html"), (err) => {
+      if (err) next(err);
+    });
+    return;
+  }
+  next();
 });
 
-app.get("/api/bg/dongman", imageGuard, (req, res) => {
-  fetchImageAndProxy("https://t.alcy.cc/ycy", res);
+app.use((req, res) => {
+  res.status(404).type("text/plain").send("404 Not Found");
 });
 
-app.get("(.*)", (req, res) => {
-  res.sendFile(path.join(import.meta.dirname, "dist", "index.html"));
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error("[error]", err?.message || err);
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.status(500).type("text/plain").send("Internal Server Error");
 });
 
-app.listen(PORT, () => {
+// 上游抖动不应带崩进程
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection]", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[uncaughtException]", err);
+  // 交给进程管理器（docker restart / pm2）重新拉起，避免半死状态
+  process.exit(1);
+});
+
+const server = app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+});
+
+server.on("error", (err) => {
+  console.error(`[listen error] port ${PORT}: ${err.message}`);
+  process.exit(1);
 });

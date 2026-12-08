@@ -43,12 +43,10 @@
 <script setup>
 import { Icon } from "@vicons/utils";
 import { Link, Blog, Book, Cloud, Fire, LaptopCode } from "@vicons/fa";
-import { mainStore } from "@/store";
 import { Swiper, SwiperSlide } from "swiper/vue";
 import { Pagination, Mousewheel } from "swiper";
 import siteLinks from "@/assets/siteLinks.json";
 
-const store = mainStore();
 
 const siteLinksList = computed(() => {
   const result = [];

@@ -20,7 +20,11 @@ import { mainStore } from "@/store";
 const store = mainStore();
 const bgUrl = ref("");
 let loadTimer = null;
+let failoverTimer = null;
 let isInitialized = false;
+
+// 远程壁纸超时：上游偶尔返回几 MB 原图甚至挂掉，超时后回退本地图
+const REMOTE_TIMEOUT = 8000;
 
 const localWallpapers = {
   fj: [
@@ -58,15 +62,30 @@ const getLocalWallpaper = (type) => {
 
 const changeBg = (type, useLocal = false) => {
   clearTimeout(loadTimer);
+  clearTimeout(failoverTimer);
   loadTimer = setTimeout(showContent, 800);
-  bgUrl.value = useLocal ? getLocalWallpaper(type) : generateUrl(type);
+
+  if (useLocal) {
+    bgUrl.value = getLocalWallpaper(type);
+    return;
+  }
+
+  const url = generateUrl(type);
+  bgUrl.value = url;
+
+  // 远程图加载失败/过慢时的兜底
+  failoverTimer = setTimeout(() => {
+    if (bgUrl.value === url) changeBg(type, true);
+  }, REMOTE_TIMEOUT);
 };
 
 const onImgLoad = () => {
+  clearTimeout(failoverTimer);
   showContent();
 };
 
 const onImgError = () => {
+  clearTimeout(failoverTimer);
   changeBg(store.coverType, true);
 };
 
@@ -85,6 +104,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearTimeout(loadTimer);
+  clearTimeout(failoverTimer);
 });
 </script>
 

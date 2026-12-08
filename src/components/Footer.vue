@@ -5,6 +5,15 @@
       <span class="text">&copy;</span>
       <span class="text">{{ siteStartYear }}</span>
       <a :href="siteUrl" class="text">{{ siteAnthor }}</a>
+      <a
+        v-if="siteIcp"
+        class="text icp"
+        href="https://beian.miit.gov.cn/"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ siteIcp }}
+      </a>
     </div>
   </footer>
 </template>

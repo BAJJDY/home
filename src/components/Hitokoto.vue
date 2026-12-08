@@ -52,9 +52,9 @@ const typeWriter = (text, speed = 80) => {
   }, speed);
 };
 
-// 获取一言数据
-const getHitokotoData = async () => {
-  const result = await getHitokoto();
+// 获取一言数据（force=true 时跳过失败冷却，用于手动刷新）
+const getHitokotoData = async (force = false) => {
+  const result = await getHitokoto(force);
   hitokotoData.text = result.hitokoto;
   hitokotoData.from = result.from;
   typeWriter(hitokotoData.text);
@@ -94,7 +94,7 @@ const updateHitokoto = () => {
 
   // 防抖
   debounce(() => {
-    getHitokotoData();
+    getHitokotoData(true);
   }, 500);
 };
 

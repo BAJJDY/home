@@ -1,9 +1,13 @@
-version: '3'
-
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
+    # 宿主 12445 -> 容器 3000（容器内监听 PORT=3000）
     ports:
-      - "12445:12445"
+      - "12445:3000"
+    environment:
+      PORT: "3000"
+      # 除同源外允许引用图片接口的域名，逗号分隔
+      ALLOWED_REFERER_HOSTS: "bajjdy.top,www.bajjdy.top,localhost,127.0.0.1"
+    restart: unless-stopped

@@ -7,7 +7,6 @@ import vue from "@vitejs/plugin-vue";
 import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
 import viteCompression from "vite-plugin-compression";
-import crypto from "crypto";
 
 const API_SECRET = "BAJJDY_API_SECRET_KEY_2026_06_15";
 
@@ -100,27 +99,27 @@ export default ({ mode }) =>
               },
             },
             {
-              urlPattern: /^\/images\//,
+              urlPattern: /\/images\//,
               handler: "CacheFirst",
               options: {
                 cacheName: "local-image-cache",
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 30 * 24 * 60 * 60,
+                },
               },
             },
             {
-              urlPattern: /^\/api\/hitokoto/,
+              // 一言接口必须走网络，不能进缓存
+              urlPattern: /\/api\/hitokoto/,
               handler: "NetworkOnly",
-              options: {
-                cacheName: "hitokoto-api-cache",
-                networkTimeoutSeconds: 0,
-              },
+              method: "GET",
             },
             {
-              urlPattern: /^\/api\/(fj|dm|bg\/)/,
+              // 随机壁纸接口同理，缓存会让每次都是同一张图
+              urlPattern: /\/api\/(fj|dm|bg\/)/,
               handler: "NetworkOnly",
-              options: {
-                cacheName: "image-api-cache",
-                networkTimeoutSeconds: 0,
-              },
+              method: "GET",
             },
           ],
         },
@@ -171,15 +170,27 @@ export default ({ mode }) =>
           ],
         },
       }),
+      // 同时产出 .gz 与 .br，server.js 会按 Accept-Encoding 直出预压缩文件
       viteCompression({
         algorithm: "gzip",
         verbose: false,
         threshold: 1024,
+        ext: ".gz",
+      }),
+      viteCompression({
+        algorithm: "brotliCompress",
+        verbose: false,
+        threshold: 1024,
+        ext: ".br",
+        // brotli 默认 11 级压缩太慢，构建时间会翻倍
+        compressionOptions: { level: 9 },
       }),
     ],
     server: {
-      port: "3000",
-      open: true,
+      port: 3000,
+      strictPort: false,
+      // 容器 / SSH 等无 GUI 环境缺少 xdg-open 时，自动打开浏览器会让 dev server 直接崩掉
+      open: process.env.VITE_OPEN === "true",
       proxy: {
         "/api/hitokoto-fallback": {
           target: "https://api.xygeng.cn",

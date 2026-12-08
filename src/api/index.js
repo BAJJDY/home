@@ -1,7 +1,6 @@
 /**
- * 一言 API（多源自动切换 + 加密保护 + 本地 fallback）
- * 通过 Vite 代理访问，隐藏真实 API 地址
- * 添加 token 校验防止接口被直接盗用
+ * 一言 API（多源自动切换 + 本地兜底）
+ * 通过 /api/* 同源接口访问，真实上游藏在服务端（Cloudflare Functions / server.js）
  */
 
 // 本地句子库（当所有在线 API 都失败时使用）
@@ -33,83 +32,88 @@ const localHitokoto = [
   { hitokoto: "一花一世界，一叶一菩提", from: "佛经" },
 ];
 
-// 生成请求签名（基于密钥+时间戳）
+const randomLocal = () =>
+  localHitokoto[Math.floor(Math.random() * localHitokoto.length)];
+
+// 请求超时：跨国上游 1.5s 太紧，正常需要 1~3s
+const REQUEST_TIMEOUT = 5000;
+// 全部失败后的冷却时间
+const FAIL_COOLDOWN = 60 * 1000;
+
+/**
+ * 生成请求签名（基于密钥 + 时间戳）。
+ * 注意：密钥会被打包进前端，这里只是防盗链级别的校验，
+ * 真正的防护依赖服务端（限流 / 来源校验）。
+ */
 const generateToken = (path) => {
-  const secret = import.meta.env.VITE_API_SECRET_KEY || "BAJJDY_API_SECRET_KEY_2026_06_15";
+  const secret =
+    import.meta.env.VITE_API_SECRET_KEY || "BAJJDY_API_SECRET_KEY_2026_06_15";
   const timestamp = Date.now();
-  let token = "";
   const raw = `${path}|${timestamp}|${secret}`;
+  let token = "";
   for (let i = 0; i < raw.length; i++) {
-    token += String.fromCharCode(raw.charCodeAt(i) ^ secret.charCodeAt(i % secret.length));
+    token += String.fromCharCode(
+      raw.charCodeAt(i) ^ secret.charCodeAt(i % secret.length)
+    );
   }
-  const encoded = btoa(token).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const encoded = btoa(token)
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
   return { token: encoded, timestamp };
 };
 
-const hitokotoApis = [
-  {
-    name: "hitokoto",
-    url: "/api/hitokoto",
-    parse: (d) => ({ hitokoto: d.hitokoto, from: d.from || "未知" }),
-  },
-  {
-    name: "xygeng",
-    url: "/api/hitokoto-fallback",
-    parse: (d) => ({
-      hitokoto: d.data?.content || d.content || "",
-      from: d.data?.origin || d.origin || "未知",
-    }),
-  },
-];
+const HITOKOTO_PATHS = ["/api/hitokoto", "/api/hitokoto-fallback"];
 
-const fetchWithTimeout = (url, options, timeout = 3000) => {
-  return Promise.race([
-    fetch(url, options),
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("Timeout")), timeout)
-    ),
-  ]);
+// 兼容服务端归一化后的 { hitokoto, from } 与上游原始结构
+const parseHitokoto = (d) => ({
+  hitokoto: d?.hitokoto || d?.data?.content || d?.content || "",
+  from: d?.from || d?.data?.origin || d?.origin || "未知",
+});
+
+const fetchWithTimeout = async (url, options, timeout = REQUEST_TIMEOUT) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
-let allApisFailed = false;
 let failExpireTime = 0;
-const FAIL_COOLDOWN = 5 * 60 * 1000;
 
-export const getHitokoto = async () => {
-  if (allApisFailed && Date.now() < failExpireTime) {
-    const randomIndex = Math.floor(Math.random() * localHitokoto.length);
-    return localHitokoto[randomIndex];
+export const getHitokoto = async (force = false) => {
+  // 冷却期内直接返回本地句子，避免每次挂机重试打爆接口
+  if (!force && Date.now() < failExpireTime) {
+    return randomLocal();
   }
 
-  for (const api of hitokotoApis) {
+  for (const path of HITOKOTO_PATHS) {
     try {
-      const { token, timestamp } = generateToken(api.url);
-      const res = await fetchWithTimeout(
-        api.url,
-        {
-          method: "GET",
-          mode: "cors",
-          headers: {
-            "X-Request-Token": token,
-            "X-Request-Time": String(timestamp),
-          },
+      const { token, timestamp } = generateToken(path);
+      const res = await fetchWithTimeout(path, {
+        method: "GET",
+        cache: "no-store",
+        headers: {
+          "X-Request-Token": token,
+          "X-Request-Time": String(timestamp),
         },
-        1500
-      );
+      });
+
       if (!res.ok) continue;
+
       const data = await res.json();
-      const result = api.parse(data);
+      const result = parseHitokoto(data);
       if (result.hitokoto) {
-        allApisFailed = false;
         failExpireTime = 0;
         return result;
       }
-    } catch (e) {
+    } catch {
+      // 超时 / 网络错误：换下一个源
     }
   }
 
-  allApisFailed = true;
   failExpireTime = Date.now() + FAIL_COOLDOWN;
-  const randomIndex = Math.floor(Math.random() * localHitokoto.length);
-  return localHitokoto[randomIndex];
+  return randomLocal();
 };

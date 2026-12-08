@@ -66,10 +66,82 @@ pnpm build
 > 安装及配置 Docker 将不在此处说明，请自行解决
 
 ```bash
-# 构建
+# 构建（多阶段：node:20-alpine，构建产物 + 运行时依赖）
 docker build -t home .
-# 运行
-docker run -p 12445:12445 -d home
+
+# 运行：容器内监听 3000，宿主机映射到 12445
+docker run -p 12445:3000 -d --restart unless-stopped home
+
+# 或者直接用 compose（已配好端口与环境变量）
+docker compose up -d --build
+```
+
+可用环境变量：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PORT` | `3000` | 容器内监听端口 |
+| `API_SECRET` | 与 `.env` 中 `VITE_API_SECRET_KEY` 一致 | 一言接口签名密钥 |
+| `ALLOWED_REFERER_HOSTS` | `bajjdy.top,localhost,127.0.0.1` | 图片接口允许的引用域（逗号分隔） |
+| `IMAGE_TIMEOUT` | `15000` | 图片上游超时（毫秒） |
+| `IMAGE_MAX_BYTES` | `8388608` | 单张图片最大字节数，超过则回 502（前端自动回退本地壁纸） |
+
+> 镜像内用 pnpm + `pnpm-lock.yaml` 安装依赖（`--frozen-lockfile`），构建结果可复现。
+> 注意：`server.js` 里的 `/api/*` 与 Cloudflare Pages 的 `functions/api/*` 是同一套接口的两份实现，改接口时两边都要改。
+
+### 构建产物与压缩
+
+`pnpm build` 会同时产出 `.gz` 与 `.br` 两种预压缩文件：
+
+- `server.js` 会按请求的 `Accept-Encoding` 直接吐 `.br`（优先）或 `.gz`，不再每次现场压缩；
+  实测主 JS 343KB → br 101KB / gzip 117KB。
+- Cloudflare Pages 会自动做 Brotli，这些文件放在静态目录里不影响部署（多占几 KB）。
+
+`.env` 会被打进构建产物（`VITE_*` 变量全部内联到 JS 里），所以里面只放站点信息这类公开配置。
+可从模板开始：`cp .env.example .env`。
+
+### Cloudflare Pages 部署
+
+项目内置 `functions/` 目录（Pages Functions），可直接在 Cloudflare Pages 上跑，无需自建服务器。
+
+| 配置项 | 值 |
+| --- | --- |
+| 框架预设 | None / Vite |
+| 构建命令 | `npm run build`（或 `pnpm build`） |
+| 构建输出目录 | `dist` |
+| 函数目录 | `functions`（默认，无需配置） |
+| Node 版本 | 18 及以上 |
+
+构建环境变量（Pages → Settings → Environment variables，构建期生效）：
+
+- `VITE_SITE_NAME`、`VITE_SITE_ANTHOR`、`VITE_SITE_URL` 等站点信息
+- `VITE_API_SECRET_KEY`（可选，需与 `functions` 侧一致；不设置则用代码里的默认值）
+
+路由与响应头由 `public/` 下的三个文件控制：
+
+| 文件 | 作用 |
+| --- | --- |
+| `_routes.json` | 只有 `/api/*` 走 Functions，静态资源直接由 Pages 边缘分发 |
+| `_redirects` | SPA 回退到 `index.html`；`/api/*` 未知路径返回 JSON 404 而不是 HTML |
+| `_headers` | `nosniff` / `SAMEORIGIN` / HSTS / CSP / Referrer-Policy，以及 `assets`、`images`、`api` 的缓存策略 |
+
+> 若启用了自定义域名，记得在 Pages → Custom domains 绑定，并在 `ALLOWED_REFERER_HOSTS`（Functions 环境变量）里加上该域名。
+
+接口一览：
+
+| 路径 | 说明 |
+| --- | --- |
+| `/api/hitokoto` | 一言，主源 + 备用源并发，先到先返回 |
+| `/api/hitokoto-fallback` | 备用一言（xygeng） |
+| `/api/fj`、`/api/bg/fengjing` | 随机风景图（上游 302 到相对路径，服务端已处理） |
+| `/api/dm`、`/api/bg/dongman` | 随机动漫图（同上） |
+
+> 图片接口与一言接口都带 `X-Request-Token` 签名校验/来源校验，密钥在前端产物里可见，属于防盗链级别，不要当成真正的访问控制。需要更强防护请上 Cloudflare Turnstile 或 WAF 速率限制。
+
+构建完成后可以本地跑一遍接口冒烟（不启动服务器，直接用 Node 模拟 Workers 的 `Request`/`Response` 调 `onRequest`）：
+
+```bash
+npm run smoke:cf      # 或 node scripts/cf-smoke.mjs
 ```
 
 ### 网站链接
